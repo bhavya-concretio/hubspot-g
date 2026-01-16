@@ -18,6 +18,29 @@ When creating tasks via Zoho MCP, assign to these three team members by default:
 | Pranita Bhati | bha.pranita@concret.io | 2075097000000252117 |
 | Bhavya Jain | jain.b@concret.io | 2075097000001674163 |
 
+## Task Creation Guidelines
+
+When creating tasks via Zoho MCP, follow these guidelines:
+
+### 1. Rich Text Formatting
+- Always use **HTML format** (not Markdown) for task descriptions
+- Use HTML tags like `<h2>`, `<h3>`, `<ul>`, `<ol>`, `<li>`, `<strong>`, `<code>`, `<p>`
+- The Zoho Projects API accepts HTML in the description field
+
+### 2. Priority
+- Default priority is set to `low`
+- Valid values are: `none`, `low`, `medium`, `high` (case-insensitive)
+- Users can override the default priority by explicitly specifying it in their prompt
+  - Example: "create a HIGH priority task..." or "create a task with medium priority..."
+- If no priority is mentioned in the user's prompt, use the default value: `low`
+
+### 3. Attachments/Images
+- The MCP supports attachments via the `attachments` field (array of file IDs)
+- Files must be uploaded to Zoho Projects first before referencing them
+- For images/screenshots, embed them in HTML descriptions using `<img>` tags with:
+  - Base64 data URIs, or
+  - External URLs
+
 ## Team Members (ZPUIDs)
 
 | ZPUID | Name | Email | Full Name |
