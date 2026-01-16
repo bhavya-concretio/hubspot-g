@@ -1,10 +1,10 @@
-# Story 08: Session Cache for Scans
+# Story 08: Scan Cache with Vercel KV
 
 **Epic:** Portal Comparison | **Depends on:** 05
 
 ## Task
 
-Cache first scan result so it persists through second OAuth flow.
+Cache first scan result using Vercel KV so it persists through second OAuth flow.
 
 ## Problem
 
@@ -12,62 +12,76 @@ Compare flow:
 1. OAuth portal A → scan → **need to store result**
 2. OAuth portal B → scan → diff against stored result
 
-OAuth redirects clear React state, so we need server-side caching.
+OAuth redirects clear React state, and cookies have a 4KB limit (scan results are larger). Use Vercel KV (Redis) for reliable caching.
 
 ## Implementation
 
 ### `src/lib/cache.ts`
 
 ```typescript
+import { kv } from '@vercel/kv';
 import { cookies } from 'next/headers';
-import { SignJWT, jwtVerify } from 'jose';
 import { ScanResult } from './types';
+import { randomUUID } from 'crypto';
 
-const secret = new TextEncoder().encode(process.env.SESSION_SECRET);
+const CACHE_TTL = 30 * 60; // 30 minutes in seconds
 
-export async function cacheScanResult(scan: ScanResult): Promise<void> {
-  // Store as encrypted JWT in cookie
-  // Large payload - consider compression if needed
-  const token = await new SignJWT({ scan })
-    .setProtectedHeader({ alg: 'HS256' })
-    .setExpirationTime('30m')
-    .sign(secret);
+export async function cacheScanResult(scan: ScanResult): Promise<string> {
+  const cacheId = randomUUID();
 
-  cookies().set('cached_scan', token, {
+  // Store scan in Vercel KV
+  await kv.set(`scan:${cacheId}`, JSON.stringify(scan), { ex: CACHE_TTL });
+
+  // Store cache ID in cookie (small, won't exceed 4KB)
+  cookies().set('scan_cache_id', cacheId, {
     httpOnly: true,
     secure: true,
     sameSite: 'lax',
-    maxAge: 30 * 60, // 30 minutes
+    maxAge: CACHE_TTL,
   });
+
+  return cacheId;
 }
 
 export async function getCachedScan(): Promise<ScanResult | null> {
-  const token = cookies().get('cached_scan')?.value;
-  if (!token) return null;
+  const cacheId = cookies().get('scan_cache_id')?.value;
+  if (!cacheId) return null;
 
   try {
-    const { payload } = await jwtVerify(token, secret);
-    return payload.scan as ScanResult;
+    const data = await kv.get<string>(`scan:${cacheId}`);
+    if (!data) return null;
+    return JSON.parse(data) as ScanResult;
   } catch {
     return null;
   }
 }
 
-export function clearCachedScan(): void {
-  cookies().delete('cached_scan');
+export async function clearCachedScan(): Promise<void> {
+  const cacheId = cookies().get('scan_cache_id')?.value;
+
+  if (cacheId) {
+    await kv.del(`scan:${cacheId}`);
+  }
+
+  cookies().delete('scan_cache_id');
 }
 ```
 
-### Alternative: Server-side Storage
+## Why Vercel KV?
 
-If cookie size is an issue (>4KB), use:
-- Vercel KV (Redis)
-- Store scan with UUID key, put UUID in cookie
+| Approach | Limit | Works for Scans? |
+|----------|-------|------------------|
+| Cookies | 4KB | No - scans can be 50KB+ |
+| JWT in cookie | 4KB | No - same limit |
+| Vercel KV | 100MB per key | Yes |
+
+Vercel KV free tier: 30,000 requests/month, 256MB storage - plenty for this use case.
 
 ## Acceptance
 
-- First scan caches successfully
+- First scan caches successfully in KV
 - Cache survives OAuth redirect
 - Can retrieve cached scan for diffing
-- Cache expires after 30 minutes
+- Cache expires after 30 minutes (TTL)
 - Clear cache after comparison complete
+- Works with large scan results (100+ properties)
