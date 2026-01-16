@@ -45,3 +45,7 @@ src/
 1. Update story status in [docs/STORIES.md](docs/STORIES.md)
 2. Add commit hash to the story row
 3. Add entry to Changelog section
+
+## Zoho Projects Integration
+
+See [docs/zoho.md](docs/zoho.md) for portal details and team member ZPUIDs.
